@@ -39,3 +39,23 @@ flowchart LR
 
 | Invariant | Executed evidence |
 |---|---|
+| Principal installments sum exactly to the original amount | **500 deterministic awkward schedules** |
+| Known reducing/flat totals | **120,000 RWF / 12 months / 12% → 7,800 vs 14,400 interest** |
+| Partial payments conserve funds | **Payment amount = sum of allocation buckets** |
+| Early settlement | **Principal and payable buckets close at exact zero** |
+| End-of-month behavior | **Jan 31 → leap-day Feb 29 → Mar 31** |
+| Duplicate/stale/unauthorized writes | **Replay, revision and valid-other-user-token tests** |
+
+**8 pure engine cases + 5 API integration cases on each of PGlite and PostgreSQL 17.12**. The engine cases are not claimed as a second database-specific suite. [Executed evidence](docs/TEST_EVIDENCE.md).
+
+## Run locally
+
+```sh
+npm ci
+npm run build
+npm start
+# http://localhost:4033/apps/loanschedule/
+```
+
+Sign in as `sam` or `ines`, password `demo-progress2023`. Create a reducing or flat schedule, make a partial/early payment and export the actual schedule/allocation JSON. Users cannot read or repay each other's loans.
+
