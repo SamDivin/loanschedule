@@ -59,3 +59,24 @@ npm start
 
 Sign in as `sam` or `ines`, password `demo-progress2023`. Create a reducing or flat schedule, make a partial/early payment and export the actual schedule/allocation JSON. Users cannot read or repay each other's loans.
 
+```sh
+npm run typecheck
+npm test
+ADMIN_DATABASE_URL=postgresql://admin:password@localhost:5432/postgres npm run test:postgres
+```
+
+The PostgreSQL runner creates and drops an isolated random database. Never point destructive test tooling at production. [Operations](docs/OPERATIONS.md).
+
+## Model boundaries are part of the contract
+
+Monthly nominal rate = annual rate / 12. Interest is contractual monthly interest, not daily accrual or delinquency compounding. Origination fees are immediately payable. Future flat interest retains its original-principal base until principal is retired; no external lending regulation or payoff-quote convention is implied. Payments must be chronological; overpayment is rejected rather than converted into an unmodelled credit balance.
+
+No annuity/EMI, grace periods, late penalties, foreign exchange, real funds movement or regulatory APR calculation is implemented. These are explicit scope decisions, not hidden assumptions. [Financial-policy ADR](docs/ADR-001-allocation-policy.md).
+
+---
+
+## Project context
+
+Part of my systems-engineering portfolio, built around the Engineering Progression curriculum. The 2024-09 label is a retrospective curriculum position, not a claim of contemporaneous development. [History provenance](docs/HISTORY_PROVENANCE.md).
+
+**Repository status:** verified local implementation; planned public repository under personal account `SamDivin`. Remote publication is pending authentication. No CI success badge, user adoption, production uptime or external-provider certification is claimed. Deployment gates and unexecuted checks are documented in the linked operations guide.
