@@ -265,3 +265,92 @@ export default function Page() {
                         <th>Principal</th>
                         <th>Interest</th>
                         <th>Fee</th>
+                        <th>Paid principal</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {loan.state.rows.map((r: any) => (
+                        <tr key={r.n}>
+                          <td>
+                            <strong>{r.due}</strong>
+                            <small>Installment {r.n}</small>
+                          </td>
+                          <td>{f(r.principal)}</td>
+                          <td>{f(r.interest)}</td>
+                          <td>{f(r.fee)}</td>
+                          <td>{f(r.paidPrincipal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="section-note">
+                  Principal columns retain the original obligation. Paid
+                  principal is cumulative; remaining principal is original minus
+                  paid. Future interest may fall after prepayment. Flat future
+                  interest stays based on original principal until principal is
+                  fully repaid.
+                </p>
+              </>
+            ) : (
+              <div className="empty">
+                <strong>Clarity begins with the terms.</strong>Create a schedule
+                to see each installment, from first payment to exact zero.
+              </div>
+            )}
+          </section>
+          {alloc && (
+            <section className="card">
+              <div className="card-head">
+                <h3>The latest payment, unpacked.</h3>
+                <span className="badge">{alloc.on}</span>
+              </div>
+              <p className="section-note">
+                Payment {f(alloc.amount)} RWF · future interest waived{" "}
+                {f(alloc.waivedInterest)} RWF
+              </p>
+              <div className="allocation">
+                {["fee", "interest", "principal"].map((bucket) => (
+                  <div key={bucket}>
+                    <small>{bucket.toUpperCase()}</small>
+                    <strong>
+                      {f(
+                        alloc.allocations
+                          .filter((a: any) => a.bucket === bucket)
+                          .reduce(
+                            (n: number, a: any) => n + Number(a.amount),
+                            0,
+                          ),
+                      )}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <caption>Immutable allocation evidence</caption>
+                  <thead>
+                    <tr>
+                      <th>Installment</th>
+                      <th>Bucket</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {alloc.allocations.map((a: any, i: number) => (
+                      <tr key={i}>
+                        <td>{a.installment}</td>
+                        <td>{a.bucket}</td>
+                        <td>{f(a.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </Shell>
+  );
+}
