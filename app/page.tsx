@@ -87,3 +87,92 @@ export default function Page() {
                 Annual rate · %
                 <input
                   inputMode="decimal"
+                  value={rate}
+                  onChange={(e) => setRate(e.target.value)}
+                />
+              </label>
+              <label>
+                Term · months
+                <input
+                  inputMode="numeric"
+                  value={months}
+                  onChange={(e) => setMonths(e.target.value)}
+                />
+              </label>
+            </div>
+            <label>
+              Interest method
+              <select value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="REDUCING">
+                  Reducing balance · equal principal
+                </option>
+                <option value="FLAT">Flat · original principal</option>
+              </select>
+            </label>
+            <div className="form-row">
+              <label>
+                Origination date
+                <input
+                  type="date"
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </label>
+              <label>
+                Origination fee · RWF
+                <input
+                  inputMode="numeric"
+                  value={fee}
+                  onChange={(e) => setFee(e.target.value)}
+                />
+              </label>
+            </div>
+            <button
+              className="primary"
+              disabled={w.busy}
+              onClick={() =>
+                void w.run(async () => {
+                  const r = await w.api("loans", {
+                    key: crypto.randomUUID(),
+                    terms: {
+                      principal,
+                      annualRate: rate,
+                      months: Number(months),
+                      mode,
+                      start,
+                      fee,
+                    },
+                  });
+                  setSelected(r.id);
+                  return "Exact schedule created. Principal installments sum to the original principal.";
+                })
+              }
+            >
+              Build exact schedule <span aria-hidden="true">↗</span>
+            </button>
+            <p className="section-note">
+              Monthly rate = annual nominal rate / 12. No grace period, penalty,
+              compounding or real lending offer. Due dates preserve the original
+              day and clamp to month end.
+            </p>
+          </section>
+          {loan && (
+            <section className="card">
+              <p className="eyebrow">02 / FOLLOW THE PAYMENT</p>
+              <h3>One amount. A clear destination.</h3>
+              <label>
+                Payment · RWF
+                <input
+                  inputMode="numeric"
+                  value={payment}
+                  onChange={(e) => setPayment(e.target.value)}
+                />
+              </label>
+              <label>
+                Payment date
+                <input
+                  type="date"
+                  value={on}
+                  onChange={(e) => setOn(e.target.value)}
+                />
+              </label>
