@@ -176,3 +176,92 @@ export default function Page() {
                   onChange={(e) => setOn(e.target.value)}
                 />
               </label>
+              <button
+                className="primary"
+                disabled={
+                  w.busy ||
+                  (t.principal === "0" && t.interest === "0" && t.fee === "0")
+                }
+                onClick={() =>
+                  void w.run(async () => {
+                    await w.api("loans/" + loan.id + "/payments", {
+                      key: crypto.randomUUID(),
+                      amount: payment,
+                      on,
+                      revision: loan.revision,
+                    });
+                    return "Payment recorded. Every franc has an allocation.";
+                  })
+                }
+              >
+                Allocate repayment <span aria-hidden="true">↗</span>
+              </button>
+              <p className="section-note">
+                Fees first, then accrued interest, oldest due principal, then
+                extra principal from the latest maturity backward. Future
+                reducing-balance interest is recalculated. Payments must be
+                chronological; overpayment is rejected.
+              </p>
+            </section>
+          )}
+          <section className="card evidence">
+            <p className="eyebrow">THE ZERO-BALANCE INVARIANT</p>
+            <h3>
+              The last franc
+              <br />
+              does not disappear.
+            </h3>
+            <p>
+              Rounded principal shares plus the final residual equal the
+              original principal. Every payment equals the sum of its immutable
+              allocations.
+            </p>
+          </section>
+        </div>
+        <div>
+          <section className="card">
+            <div className="card-head">
+              <div>
+                <p className="eyebrow">03 / VERIFY THE JOURNEY</p>
+                <h2>The complete picture.</h2>
+              </div>
+              {loan && (
+                <Download
+                  value={loan.state}
+                  name="loanschedule-evidence.json"
+                  label="Export schedule"
+                />
+              )}
+            </div>
+            {d.loans.length > 0 && (
+              <label style={{ marginBottom: 25 }}>
+                Your schedules
+                <select
+                  value={loan.id}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  {d.loans.map((l: any) => (
+                    <option key={l.id} value={l.id}>
+                      {f(l.state.terms.principal)} RWF ·{" "}
+                      {l.state.terms.mode.toLowerCase()} ·{" "}
+                      {l.state.terms.months} months · {l.id.slice(-6)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {loan ? (
+              <>
+                <div className="table-wrap">
+                  <table>
+                    <caption>
+                      Contractual installments · RWF ·{" "}
+                      {loan.state.terms.mode.toLowerCase()} balance · revision{" "}
+                      {loan.revision}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th>Due</th>
+                        <th>Principal</th>
+                        <th>Interest</th>
+                        <th>Fee</th>
