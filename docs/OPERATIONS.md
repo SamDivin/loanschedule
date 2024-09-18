@@ -12,3 +12,10 @@ Seeded identities: sam and ines, password `demo-progress2023`. Set DEMO_PASSWORD
 
 The aggregate workbench keeps only two heavy databases alive. Eviction discards in-memory data/sessions. No durable-hosting claim is made for that preview.
 
+## Verification
+
+`npm test` runs the local suite. `ADMIN_DATABASE_URL=postgresql://admin:password@localhost:5432/postgres npm run test:postgres` creates/drops an isolated random database. The admin needs CREATE/DROP DATABASE only for provisioning. Never use production databases. SERIALIZABLE PostgreSQL callbacks retry serialization/deadlock failures; stale application revisions are still rejected.
+
+## Financial policy
+
+Whole-RWF amounts are strings; principal up to 12 digits; term 1–120 months; annual nominal rate 0–100% with up to four decimal places. Calculation precision 48 decimal digits, half-even whole-franc rounding. Final installment absorbs the remaining principal. This is equal-principal, not equal-total-payment amortization. Dates preserve the original day and clamp to month end.
