@@ -7,3 +7,7 @@ host.use("/apps/loanschedule", service.app);
 const server = host.listen(Number(process.env.PORT ?? 4033), "0.0.0.0", () =>
   console.log("loanschedule listening"),
 );
+process.once("SIGTERM", () => {
+  server.close();
+  void service.dispose();
+});
