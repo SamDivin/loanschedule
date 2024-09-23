@@ -83,3 +83,46 @@ export async function createService(injected?: Database) {
         });
       },
     },
+    {
+      method: "POST",
+      path: "loans/:id/payments",
+      roles: ["MEMBER"],
+      handle: async ({ req, user }) => {
+        const body = z
+            .object({
+              key: z.string().uuid(),
+              amount: z.string().regex(/^[1-9]\d{0,13}$/),
+              on: z.iso.date(),
+              revision: z.number().int().nonnegative(),
+            })
+            .strict()
+            .parse(req.body),
+          digest = hash(JSON.stringify({ id: req.params.id, ...body }));
+        return db.transaction(async (tx) => {
+          await tx.query("SELECT id FROM demo_users WHERE id=$1 FOR UPDATE", [
+            user.id,
+          ]);
+          const old = (
+            await tx.query<any>(
+              "SELECT * FROM loan_commands WHERE actor=$1 AND key=$2",
+              [user.id, body.key],
+            )
+          ).rows[0];
+          if (old) {
+            if (old.digest !== digest)
+              fail(422, "IDEMPOTENCY_PAYLOAD_MISMATCH");
+            return old.response;
+          }
+          const loan = (
+            await tx.query<any>(
+              "SELECT * FROM loans WHERE id=$1 AND owner_id=$2 FOR UPDATE",
+              [req.params.id, user.id],
+            )
+          ).rows[0];
+          if (!loan) fail(404, "LOAN_NOT_FOUND");
+          if (loan.revision !== body.revision) fail(409, "STALE_REVISION");
+          let state: State;
+          try {
+            state = pay(loan.state, {
+              id: uid("payment"),
+              amount: body.amount,
