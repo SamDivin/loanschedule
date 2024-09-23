@@ -40,3 +40,132 @@ export async function createService(injected?: Database) {
             "Monthly contractual interest; no delinquency penalties or compounding",
         },
       }),
+    },
+    {
+      method: "POST",
+      path: "loans",
+      roles: ["MEMBER"],
+      handle: async ({ req, user }) => {
+        const body = z
+            .object({ key: z.string().uuid(), terms: termsSchema })
+            .strict()
+            .parse(req.body),
+          digest = hash(JSON.stringify(body));
+        return db.transaction(async (tx) => {
+          await tx.query("SELECT id FROM demo_users WHERE id=$1 FOR UPDATE", [
+            user.id,
+          ]);
+          const old = (
+            await tx.query<any>(
+              "SELECT * FROM loan_commands WHERE actor=$1 AND key=$2",
+              [user.id, body.key],
+            )
+          ).rows[0];
+          if (old) {
+            if (old.digest !== digest)
+              fail(422, "IDEMPOTENCY_PAYLOAD_MISMATCH");
+            return old.response;
+          }
+          const state = schedule(body.terms),
+            id = uid("loan");
+          await tx.query(
+            "INSERT INTO loans(id,owner_id,state) VALUES($1,$2,$3)",
+            [id, user.id, JSON.stringify(state)],
+          );
+          const response = { id, state, totals: totals(state) };
+          await tx.query("INSERT INTO loan_commands VALUES($1,$2,$3,$4)", [
+            user.id,
+            body.key,
+            digest,
+            JSON.stringify(response),
+          ]);
+          return response;
+        });
+      },
+    },
+    {
+      method: "POST",
+      path: "loans/:id/payments",
+      roles: ["MEMBER"],
+      handle: async ({ req, user }) => {
+        const body = z
+            .object({
+              key: z.string().uuid(),
+              amount: z.string().regex(/^[1-9]\d{0,13}$/),
+              on: z.iso.date(),
+              revision: z.number().int().nonnegative(),
+            })
+            .strict()
+            .parse(req.body),
+          digest = hash(JSON.stringify({ id: req.params.id, ...body }));
+        return db.transaction(async (tx) => {
+          await tx.query("SELECT id FROM demo_users WHERE id=$1 FOR UPDATE", [
+            user.id,
+          ]);
+          const old = (
+            await tx.query<any>(
+              "SELECT * FROM loan_commands WHERE actor=$1 AND key=$2",
+              [user.id, body.key],
+            )
+          ).rows[0];
+          if (old) {
+            if (old.digest !== digest)
+              fail(422, "IDEMPOTENCY_PAYLOAD_MISMATCH");
+            return old.response;
+          }
+          const loan = (
+            await tx.query<any>(
+              "SELECT * FROM loans WHERE id=$1 AND owner_id=$2 FOR UPDATE",
+              [req.params.id, user.id],
+            )
+          ).rows[0];
+          if (!loan) fail(404, "LOAN_NOT_FOUND");
+          if (loan.revision !== body.revision) fail(409, "STALE_REVISION");
+          let state: State;
+          try {
+            state = pay(loan.state, {
+              id: uid("payment"),
+              amount: body.amount,
+              on: body.on,
+            });
+          } catch (e) {
+            fail(422, (e as Error).message);
+          }
+          const payment = state!.payments.at(-1)!;
+          await tx.query(
+            "UPDATE loans SET state=$1,revision=revision+1 WHERE id=$2",
+            [JSON.stringify(state!), loan.id],
+          );
+          await tx.query(
+            "INSERT INTO payment_evidence(id,loan_id,actor,payment) VALUES($1,$2,$3,$4)",
+            [payment.id, loan.id, user.id, JSON.stringify(payment)],
+          );
+          const response = {
+            id: loan.id,
+            revision: loan.revision + 1,
+            state: state!,
+            totals: totals(state!),
+          };
+          await tx.query("INSERT INTO loan_commands VALUES($1,$2,$3,$4)", [
+            user.id,
+            body.key,
+            digest,
+            JSON.stringify(response),
+          ]);
+          return response;
+        });
+      },
+    },
+  ];
+  const web = await runtime({
+    db,
+    root: ROOT,
+    slug: "loanschedule",
+    users: [
+      { id: "sam", name: "Sam Divin", role: "MEMBER" },
+      { id: "ines", name: "Inès Keza", role: "MEMBER" },
+    ],
+    routes,
+  });
+  return { ...web, db };
+}
