@@ -40,3 +40,46 @@ export async function createService(injected?: Database) {
             "Monthly contractual interest; no delinquency penalties or compounding",
         },
       }),
+    },
+    {
+      method: "POST",
+      path: "loans",
+      roles: ["MEMBER"],
+      handle: async ({ req, user }) => {
+        const body = z
+            .object({ key: z.string().uuid(), terms: termsSchema })
+            .strict()
+            .parse(req.body),
+          digest = hash(JSON.stringify(body));
+        return db.transaction(async (tx) => {
+          await tx.query("SELECT id FROM demo_users WHERE id=$1 FOR UPDATE", [
+            user.id,
+          ]);
+          const old = (
+            await tx.query<any>(
+              "SELECT * FROM loan_commands WHERE actor=$1 AND key=$2",
+              [user.id, body.key],
+            )
+          ).rows[0];
+          if (old) {
+            if (old.digest !== digest)
+              fail(422, "IDEMPOTENCY_PAYLOAD_MISMATCH");
+            return old.response;
+          }
+          const state = schedule(body.terms),
+            id = uid("loan");
+          await tx.query(
+            "INSERT INTO loans(id,owner_id,state) VALUES($1,$2,$3)",
+            [id, user.id, JSON.stringify(state)],
+          );
+          const response = { id, state, totals: totals(state) };
+          await tx.query("INSERT INTO loan_commands VALUES($1,$2,$3,$4)", [
+            user.id,
+            body.key,
+            digest,
+            JSON.stringify(response),
+          ]);
+          return response;
+        });
+      },
+    },
