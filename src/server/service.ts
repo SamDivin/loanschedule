@@ -126,3 +126,46 @@ export async function createService(injected?: Database) {
             state = pay(loan.state, {
               id: uid("payment"),
               amount: body.amount,
+              on: body.on,
+            });
+          } catch (e) {
+            fail(422, (e as Error).message);
+          }
+          const payment = state!.payments.at(-1)!;
+          await tx.query(
+            "UPDATE loans SET state=$1,revision=revision+1 WHERE id=$2",
+            [JSON.stringify(state!), loan.id],
+          );
+          await tx.query(
+            "INSERT INTO payment_evidence(id,loan_id,actor,payment) VALUES($1,$2,$3,$4)",
+            [payment.id, loan.id, user.id, JSON.stringify(payment)],
+          );
+          const response = {
+            id: loan.id,
+            revision: loan.revision + 1,
+            state: state!,
+            totals: totals(state!),
+          };
+          await tx.query("INSERT INTO loan_commands VALUES($1,$2,$3,$4)", [
+            user.id,
+            body.key,
+            digest,
+            JSON.stringify(response),
+          ]);
+          return response;
+        });
+      },
+    },
+  ];
+  const web = await runtime({
+    db,
+    root: ROOT,
+    slug: "loanschedule",
+    users: [
+      { id: "sam", name: "Sam Divin", role: "MEMBER" },
+      { id: "ines", name: "Inès Keza", role: "MEMBER" },
+    ],
+    routes,
+  });
+  return { ...web, db };
+}
