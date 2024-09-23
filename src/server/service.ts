@@ -1,0 +1,42 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { openDatabase, type Database } from "./database.js";
+import { runtime, fail, uid, hash, type Route } from "./runtime.js";
+import {
+  schedule,
+  pay,
+  totals,
+  termsSchema,
+  type State,
+} from "../shared/engine.js";
+const ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+export async function createService(injected?: Database) {
+  const db = injected ?? (await openDatabase());
+  await db.exec(
+    `CREATE TABLE IF NOT EXISTS loans(id text PRIMARY KEY,owner_id text NOT NULL,state jsonb NOT NULL,revision integer NOT NULL DEFAULT 0,created_at timestamptz NOT NULL DEFAULT now());CREATE TABLE IF NOT EXISTS loan_commands(actor text NOT NULL,key text NOT NULL,digest text NOT NULL,response jsonb NOT NULL,PRIMARY KEY(actor,key));CREATE TABLE IF NOT EXISTS payment_evidence(id text PRIMARY KEY,loan_id text NOT NULL REFERENCES loans(id),actor text NOT NULL,payment jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());CREATE OR REPLACE FUNCTION payment_evidence_guard() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'PAYMENT_EVIDENCE_IMMUTABLE';END;$$;DROP TRIGGER IF EXISTS evidence_guard ON payment_evidence;CREATE TRIGGER evidence_guard BEFORE UPDATE OR DELETE ON payment_evidence FOR EACH ROW EXECUTE FUNCTION payment_evidence_guard();`,
+  );
+  const routes: Route[] = [
+    {
+      method: "GET",
+      path: "workspace",
+      handle: async ({ user }) => ({
+        loans: (
+          await db.query<any>(
+            "SELECT * FROM loans WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 50",
+            [user.id],
+          )
+        ).rows.map((l) => ({ ...l, totals: totals(l.state) })),
+        policy: {
+          rounding: "RWF whole francs, half-even",
+          amortization: "Equal principal; final installment absorbs residual",
+          prepayment:
+            "Fees, accrued interest, due principal, then latest future principal",
+          interest:
+            "Monthly contractual interest; no delinquency penalties or compounding",
+        },
+      }),
