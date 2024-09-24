@@ -41,3 +41,46 @@ export type Payment = {
 export type State = { terms: Terms; rows: Row[]; payments: Payment[] };
 export function dueDate(start: string, n: number) {
   const [y, m, d] = start.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1 + n, 1));
+  date.setUTCDate(
+    Math.min(
+      d,
+      new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+      ).getUTCDate(),
+    ),
+  );
+  return date.toISOString().slice(0, 10);
+}
+export function schedule(input: Terms): State {
+  const terms = termsSchema.parse(input),
+    rows: Row[] = [];
+  let balance = new D(terms.principal);
+  const share = money(balance.div(terms.months)),
+    rate = new D(terms.annualRate).div(1200);
+  for (let n = 1; n <= terms.months; n++) {
+    const principal =
+      n === terms.months ? balance : Decimal.min(share, balance);
+    rows.push({
+      n,
+      due: dueDate(terms.start, n),
+      principal: principal.toFixed(0),
+      interest: money(
+        new D(terms.mode === "FLAT" ? terms.principal : balance).mul(rate),
+      ).toFixed(0),
+      fee: n === 1 ? terms.fee : "0",
+      paidPrincipal: "0",
+      paidInterest: "0",
+      paidFee: "0",
+    });
+    balance = balance.minus(principal);
+  }
+  return { terms, rows, payments: [] };
+}
+export function balances(s: State) {
+  return s.rows.reduce(
+    (a, r) => ({
+      principal: new D(a.principal)
+        .plus(r.principal)
+        .minus(r.paidPrincipal)
+        .toFixed(0),
