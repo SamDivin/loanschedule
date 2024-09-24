@@ -62,3 +62,35 @@ it("valid other-user tokens cannot read or mutate a loan; injected owner fields 
   expect(
     (await post("loans", { key: key(), terms, owner_id: "ines" })).status,
   ).toBe(400);
+});
+it("concurrent payments use revision guards; replay produces exactly one immutable evidence row", async () => {
+  const loan = (await post("loans", { key: key(), terms })).body.id,
+    b = { key: key(), amount: "5000", on: "2024-02-29", revision: 0 };
+  const replies = await Promise.all([
+    post("loans/" + loan + "/payments", b),
+    post("loans/" + loan + "/payments", { ...b, key: key() }),
+  ]);
+  expect(replies.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = replies.find((r) => r.status === 201)!;
+  expect(winner.body.state.payments).toHaveLength(1);
+  expect(
+    (
+      await s.db.query("SELECT * FROM payment_evidence WHERE loan_id=$1", [
+        loan,
+      ])
+    ).rows,
+  ).toHaveLength(1);
+  await expect(
+    s.db.query("UPDATE payment_evidence SET payment='{}' WHERE loan_id=$1", [
+      loan,
+    ]),
+  ).rejects.toThrow(/IMMUTABLE/);
+});
+it("payment retry returns exact snapshot; overpayment/backdated failure leaves state/revision unchanged", async () => {
+  const loan = (await post("loans", { key: key(), terms })).body.id,
+    b = { key: key(), amount: "5000", on: "2024-02-29", revision: 0 };
+  const first = await post("loans/" + loan + "/payments", b);
+  expect((await post("loans/" + loan + "/payments", b)).body).toEqual(
+    first.body,
+  );
+  expect(
