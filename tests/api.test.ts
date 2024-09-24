@@ -94,3 +94,36 @@ it("payment retry returns exact snapshot; overpayment/backdated failure leaves s
     first.body,
   );
   expect(
+    (
+      await post("loans/" + loan + "/payments", {
+        ...b,
+        key: key(),
+        amount: "99999999",
+        revision: 1,
+      })
+    ).status,
+  ).toBe(422);
+  const row = (await s.db.query<any>("SELECT * FROM loans WHERE id=$1", [loan]))
+    .rows[0];
+  expect(row.revision).toBe(1);
+  expect(row.state.payments).toHaveLength(1);
+});
+it("unauthenticated mutations and cross-origin cookie operations fail closed", async () => {
+  expect(
+    (
+      await request(host)
+        .post(base + "/loans")
+        .set("X-Requested-With", "progression")
+        .send({ key: key(), terms })
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await request(host)
+        .post(base + "/session")
+        .set("Origin", "https://evil.example")
+        .set("X-Requested-With", "progression")
+        .send({ userId: "sam", password: "demo-progress2023" })
+    ).status,
+  ).toBe(403);
+});
