@@ -84,3 +84,46 @@ export function balances(s: State) {
         .plus(r.principal)
         .minus(r.paidPrincipal)
         .toFixed(0),
+      interest: new D(a.interest)
+        .plus(r.interest)
+        .minus(r.paidInterest)
+        .toFixed(0),
+      fee: new D(a.fee).plus(r.fee).minus(r.paidFee).toFixed(0),
+    }),
+    { principal: "0", interest: "0", fee: "0" },
+  );
+}
+export function pay(
+  source: State,
+  input: { id: string; amount: string; on: string },
+): State {
+  if (
+    !/^[1-9]\d{0,13}$/.test(input.amount) ||
+    !z.iso.date().safeParse(input.on).success
+  )
+    throw Error("INVALID_PAYMENT");
+  if (
+    input.on < source.terms.start ||
+    input.on < (source.payments.at(-1)?.on ?? source.terms.start)
+  )
+    throw Error("PAYMENTS_MUST_BE_CHRONOLOGICAL");
+  if (source.payments.some((p) => p.id === input.id))
+    throw Error("DUPLICATE_PAYMENT_ID");
+  const s = structuredClone(source),
+    allocations: Allocation[] = [];
+  let left = new D(input.amount);
+  const outstanding = balances(s);
+  const accrued = s.rows
+    .filter((r) => r.due <= input.on)
+    .reduce((a, r) => a.plus(r.interest).minus(r.paidInterest), new D(0));
+  if (left.gt(new D(outstanding.principal).plus(outstanding.fee).plus(accrued)))
+    throw Error("OVERPAYMENT");
+  const take = (r: Row, bucket: "fee" | "interest" | "principal") => {
+    const field = (
+        {
+          fee: "paidFee",
+          interest: "paidInterest",
+          principal: "paidPrincipal",
+        } as const
+      )[bucket],
+      amount = Decimal.min(left, new D(r[bucket]).minus(r[field]));
