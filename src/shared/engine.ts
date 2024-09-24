@@ -127,3 +127,47 @@ export function pay(
         } as const
       )[bucket],
       amount = Decimal.min(left, new D(r[bucket]).minus(r[field]));
+    if (amount.gt(0)) {
+      r[field] = new D(r[field]).plus(amount).toFixed(0);
+      left = left.minus(amount);
+      allocations.push({ installment: r.n, bucket, amount: amount.toFixed(0) });
+    }
+  };
+  // Fees are assessed at origination; then accrued interest and oldest due principal.
+  for (const r of s.rows) take(r, "fee");
+  for (const r of s.rows.filter((r) => r.due <= input.on)) take(r, "interest");
+  for (const r of s.rows.filter((r) => r.due <= input.on)) take(r, "principal");
+  // Extra principal shortens maturity: retire latest principal first. Future interest is unearned.
+  for (const r of [...s.rows].reverse().filter((r) => r.due > input.on))
+    take(r, "principal");
+  if (!left.isZero()) throw Error("ALLOCATION_NOT_CONSERVED");
+  let opening = new D(balances(s).principal),
+    waived = new D(0);
+  for (const r of s.rows) {
+    if (r.due > input.on) {
+      const next = opening.isZero()
+        ? new D(0)
+        : money(
+            (s.terms.mode === "FLAT" ? new D(s.terms.principal) : opening).mul(
+              new D(s.terms.annualRate).div(1200),
+            ),
+          );
+      waived = waived.plus(new D(r.interest).minus(next));
+      r.interest = next.toFixed(0);
+    }
+    opening = opening.minus(new D(r.principal).minus(r.paidPrincipal));
+  }
+  s.payments.push({ ...input, allocations, waivedInterest: waived.toFixed(0) });
+  return s;
+}
+export function totals(s: State) {
+  const outstanding = balances(s);
+  return {
+    ...outstanding,
+    total: new D(outstanding.principal)
+      .plus(outstanding.interest)
+      .plus(outstanding.fee)
+      .toFixed(0),
+    paid: s.payments.reduce((a, p) => a.plus(p.amount), new D(0)).toFixed(0),
+  };
+}
