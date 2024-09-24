@@ -30,3 +30,35 @@ beforeAll(async () => {
       .set("X-Requested-With", "progression")
       .send({ userId, password: "demo-progress2023", channel: "mobile" });
     tokens[userId] = r.body.token;
+  }
+}, 30000);
+afterAll(async () => {
+  await s.dispose();
+});
+it("schedule creation is atomic/idempotent and conflicting keys fail", async () => {
+  const b = { key: key(), terms },
+    r = await post("loans", b);
+  expect(r.status).toBe(201);
+  expect((await post("loans", b)).body.id).toBe(r.body.id);
+  expect(
+    (await post("loans", { ...b, terms: { ...terms, principal: "1" } })).status,
+  ).toBe(422);
+});
+it("valid other-user tokens cannot read or mutate a loan; injected owner fields rejected", async () => {
+  const r = await post("loans", { key: key(), terms });
+  expect(
+    (
+      await post(
+        "loans/" + r.body.id + "/payments",
+        { key: key(), amount: "1", on: "2024-02-29", revision: 0 },
+        "ines",
+      )
+    ).status,
+  ).toBe(404);
+  const other = await request(host)
+    .get(base + "/workspace")
+    .set("Authorization", "Bearer " + tokens.ines);
+  expect(other.body.loans.some((l: any) => l.id === r.body.id)).toBe(false);
+  expect(
+    (await post("loans", { key: key(), terms, owner_id: "ines" })).status,
+  ).toBe(400);
