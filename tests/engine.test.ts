@@ -64,3 +64,36 @@ it("partial payments allocate fees then accrued interest before principal, with 
     paidPrincipal: "10000",
   });
   expect(s.payments).toHaveLength(0);
+});
+it("early reducing principal shortens maturity and reduces unearned interest without charging future interest", () => {
+  const s = pay(schedule(terms), {
+    id: "early",
+    amount: "60000",
+    on: "2024-01-31",
+  });
+  expect(balances(s)).toEqual({
+    principal: "60000",
+    interest: "2100",
+    fee: "0",
+  });
+  expect(s.payments[0].waivedInterest).toBe("5700");
+  expect(s.payments[0].allocations.every((a) => a.bucket === "principal")).toBe(
+    true,
+  );
+  expect(s.rows.at(-1)!.paidPrincipal).toBe("10000");
+});
+it("full early settlement waives unearned interest; flat pricing remains original-base until principal retired", () => {
+  for (const mode of ["FLAT", "REDUCING"] as const) {
+    const s = pay(schedule({ ...terms, mode }), {
+      id: "settle",
+      amount: "120000",
+      on: terms.start,
+    });
+    expect(balances(s)).toEqual({ principal: "0", interest: "0", fee: "0" });
+  }
+  const p = pay(schedule({ ...terms, mode: "FLAT" }), {
+    id: "partial",
+    amount: "60000",
+    on: terms.start,
+  });
+  expect(balances(p).interest).toBe("7200");
