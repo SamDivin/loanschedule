@@ -97,3 +97,36 @@ it("full early settlement waives unearned interest; flat pricing remains origina
     on: terms.start,
   });
   expect(balances(p).interest).toBe("7200");
+});
+it("every scheduled payment closes principal to exact zero and every ledger payment equals allocations", () => {
+  let s = schedule({ ...terms, principal: "100003", fee: "350" });
+  for (const r of s.rows) {
+    const current = s.rows[r.n - 1],
+      amount = new Decimal(current.principal)
+        .minus(current.paidPrincipal)
+        .plus(new Decimal(current.interest).minus(current.paidInterest))
+        .plus(new Decimal(current.fee).minus(current.paidFee));
+    if (amount.gt(0))
+      s = pay(s, { id: "p" + r.n, amount: amount.toFixed(0), on: r.due });
+  }
+  expect(balances(s)).toEqual({ principal: "0", interest: "0", fee: "0" });
+  for (const p of s.payments)
+    expect(
+      p.allocations
+        .reduce((a, r) => a.plus(r.amount), new Decimal(0))
+        .toFixed(0),
+    ).toBe(p.amount);
+});
+it("invalid amounts/dates/terms, backdated payments, duplicate IDs and overpayments fail without mutation", () => {
+  expect(() => schedule({ ...terms, start: "2024-02-30" })).toThrow();
+  expect(() => schedule({ ...terms, annualRate: "101" })).toThrow();
+  const s = pay(schedule(terms), { id: "x", amount: "1200", on: "2024-02-29" });
+  for (const p of [
+    { id: "x", amount: "1", on: "2024-02-29" },
+    { id: "y", amount: "-1", on: "2024-02-29" },
+    { id: "y", amount: "1", on: "2024-01-01" },
+    { id: "y", amount: "999999", on: "2024-03-31" },
+  ])
+    expect(() => pay(s, p)).toThrow();
+  expect(s.payments).toHaveLength(1);
+});
