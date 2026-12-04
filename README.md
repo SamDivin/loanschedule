@@ -1,6 +1,6 @@
 # LoanSchedule
 
-> **Current repository status:** Public personal repository [SamDivin/loanschedule](https://github.com/SamDivin/loanschedule). [Publication and timeline provenance](docs/PUBLICATION.md). Earlier pending-publication notes below are retained local-handover snapshots, superseded by this record.
+**Repository:** [loanschedule](https://github.com/SamDivin/loanschedule) · **Public** · [Publication & timeline provenance](docs/PUBLICATION.md)
 
 **An explainable amortization engine where every repayment has a destination and principal closes at exact zero.**
 
@@ -80,5 +80,3 @@ No annuity/EMI, grace periods, late penalties, foreign exchange, real funds move
 ## Project context
 
 Part of my systems-engineering portfolio, built around the Engineering Progression curriculum. The 2024-09 label is a retrospective curriculum position, not a claim of contemporaneous development. [History provenance](docs/HISTORY_PROVENANCE.md).
-
-**Repository status:** verified local implementation; planned public repository under personal account `SamDivin`. Published under the personal account; see [publication record](docs/PUBLICATION.md). No CI success badge, user adoption, production uptime or external-provider certification is claimed. Deployment gates and unexecuted checks are documented in the linked operations guide.
